@@ -5,7 +5,7 @@ on:
     - cron: '0 */6 * * *'
 jobs:
   rdp:
-    runs-on: windows-latest
+    runs-on: windows-11-arm
     timeout-minutes: 355
     steps:
       - name: Enable RDP and create user
@@ -22,12 +22,12 @@ jobs:
           Add-LocalGroupMember -Group 'Administrators' -Member $user -ErrorAction SilentlyContinue
           Add-LocalGroupMember -Group 'Remote Desktop Users' -Member $user -ErrorAction SilentlyContinue
           New-NetFirewallRule -DisplayName 'RDP 3389' -Direction Inbound -Protocol TCP -LocalPort 3389 -Action Allow -ErrorAction SilentlyContinue
-          Write-Host "RDP enabled for $user"
+          Write-Host "RDP enabled for $user on $((Get-CimInstance Win32_OperatingSystem).Caption)"
       - name: Install and connect Tailscale
         shell: powershell
         run: |
           $msi = "$env:RUNNER_TEMP\tailscale.msi"
-          Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi" -OutFile $msi
+          Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest-arm64.msi" -OutFile $msi
           Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
           Start-Sleep -Seconds 8
           $ts = "C:\Program Files\Tailscale\tailscale.exe"
