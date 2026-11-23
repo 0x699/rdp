@@ -1,10 +1,12 @@
 name: Windows RDP
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'
 jobs:
   rdp:
     runs-on: windows-latest
-    timeout-minutes: 350
+    timeout-minutes: 355
     steps:
       - name: Enable RDP and create user
         shell: powershell
@@ -32,6 +34,13 @@ jobs:
           & $ts up --authkey="${{ secrets.TS_AUTHKEY }}" --hostname="gh-rdp" --unattended
           & $ts ip -4
           & $ts status
+      - name: Connection info
+        shell: powershell
+        run: |
+          Write-Host "Connect: mstsc /v:gh-rdp"
+          Write-Host "User: rdpuser"
+          Write-Host "Pass: Nyx!RDp2026"
+          Write-Host "IP: $((& 'C:\Program Files\Tailscale\tailscale.exe' ip -4))"
       - name: Keep alive
         shell: powershell
         run: |
