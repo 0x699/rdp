@@ -5,6 +5,10 @@ on:
     - cron: '0 */6 * * *'
 jobs:
   rdp:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [1, 2, 3]
     runs-on: windows-2025
     timeout-minutes: 355
     steps:
@@ -37,13 +41,13 @@ jobs:
           Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
           Start-Sleep -Seconds 8
           $ts = "C:\Program Files\Tailscale\tailscale.exe"
-          & $ts up --authkey="${{ secrets.TS_AUTHKEY }}" --hostname="gh-rdp" --unattended
+          & $ts up --authkey="${{ secrets.TS_AUTHKEY }}" --hostname="gh-rdp${{ matrix.node }}" --unattended
           & $ts ip -4
           & $ts status
       - name: Connection info
         shell: powershell
         run: |
-          Write-Host "Connect: mstsc /v:gh-rdp"
+          Write-Host "Connect: mstsc /v:gh-rdp${{ matrix.node }}"
           Write-Host "User: rdpuser"
           Write-Host "Pass: Nyx!RDp2026"
           Write-Host "IP: $((& 'C:\Program Files\Tailscale\tailscale.exe' ip -4))"
