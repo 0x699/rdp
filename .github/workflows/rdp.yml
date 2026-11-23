@@ -23,6 +23,12 @@ jobs:
           Add-LocalGroupMember -Group 'Remote Desktop Users' -Member $user -ErrorAction SilentlyContinue
           New-NetFirewallRule -DisplayName 'RDP 3389' -Direction Inbound -Protocol TCP -LocalPort 3389 -Action Allow -ErrorAction SilentlyContinue
           Write-Host "RDP enabled for $user on $((Get-CimInstance Win32_OperatingSystem).Caption)"
+      - name: Specs
+        shell: powershell
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_ComputerSystem | Select-Object @{n='RAM_GB';e={[math]::Round($_.TotalPhysicalMemory/1GB,1)}} | Format-List
+          (Get-CimInstance Win32_OperatingSystem).Caption
       - name: Install and connect Tailscale
         shell: powershell
         run: |
