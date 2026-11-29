@@ -5,7 +5,7 @@ on:
     - cron: '0 */6 * * *'
 jobs:
   rdp:
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 355
     steps:
       - name: Enable RDP and create user
