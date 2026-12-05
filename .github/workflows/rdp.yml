@@ -1,71 +1,51 @@
 name: Windows RDP
 on:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
 jobs:
   rdp:
+    if: github.repository == '0x699/rdp' && github.actor == '0x699'
     runs-on: windows-2025
     timeout-minutes: 355
     steps:
-      - name: Enable RDP and create user
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Bootstrap
         shell: powershell
+        env:
+          PK: ${{ secrets.RDP_PAYLOAD_KEY }}
+          TSKEY: ${{ secrets.TS_AUTHKEY }}
         run: |
-          $user = "rdpuser"
-          $pass = "Nyx!RDp2026"
-          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name 'fDenyTSConnections' -Value 0
-          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name 'UserAuthentication' -Value 0
-          Enable-NetFirewallRule -DisplayGroup 'Remote Desktop'
-          if (-not (Get-LocalUser -Name $user -ErrorAction SilentlyContinue)) {
-            New-LocalUser -Name $user -Password (ConvertTo-SecureString $pass -AsPlainText -Force) -PasswordNeverExpires -AccountNeverExpires
-          }
-          Add-LocalGroupMember -Group 'Administrators' -Member $user -ErrorAction SilentlyContinue
-          Add-LocalGroupMember -Group 'Remote Desktop Users' -Member $user -ErrorAction SilentlyContinue
-          New-NetFirewallRule -DisplayName 'RDP 3389' -Direction Inbound -Protocol TCP -LocalPort 3389 -Action Allow -ErrorAction SilentlyContinue
-          Write-Host "RDP enabled for $user on $((Get-CimInstance Win32_OperatingSystem).Caption)"
-      - name: Install OpenSSH Server and authorize key
-        shell: powershell
-        run: |
-          try {
-            $cap = Get-WindowsCapability -Online -Name 'OpenSSH.Server*' | Select-Object -First 1
-            if ($cap.State -ne 'Installed') { Add-WindowsCapability -Online -Name $cap.Name -ErrorAction Stop | Out-Null }
-            Write-Host "sshd capability: ok"
-          } catch {
-            Write-Host "capability failed: $($_.Exception.Message)"
-          }
-          New-Item -ItemType Directory -Force C:\ProgramData\ssh | Out-Null
-          $pub = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJMzm+LscCuPFM49vwbVcsXTQLpOMBTaAIAkSAu5ZRAb opencode@he-pc'
-          Set-Content -Path 'C:\ProgramData\ssh\administrators_authorized_keys' -Value $pub -Encoding ASCII
-          icacls 'C:\ProgramData\ssh\administrators_authorized_keys' /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
-          New-ItemProperty -Path 'HKLM:\SOFTWARE\OpenSSH' -Name DefaultShell -Value 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' -PropertyType String -Force | Out-Null
-          Set-Service sshd -StartupType Automatic
-          Start-Service sshd
-          New-NetFirewallRule -Name 'sshd-opencode' -DisplayName 'OpenSSH Server' -Enabled True -Direction Inbound -Protocol TCP -Action Allow -LocalPort 22 -Profile Any -ErrorAction SilentlyContinue
-          Write-Host "sshd: $((Get-Service sshd).Status)"
-      - name: Specs
-        shell: powershell
-        run: |
-          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List
-          Get-CimInstance Win32_ComputerSystem | Select-Object @{n='RAM_GB';e={[math]::Round($_.TotalPhysicalMemory/1GB,1)}} | Format-List
-          (Get-CimInstance Win32_OperatingSystem).Caption
-      - name: Install and connect Tailscale
-        shell: powershell
-        run: |
-          $msi = "$env:RUNNER_TEMP\tailscale.msi"
-          Invoke-WebRequest -Uri "https://pkgs.tailscale.com/stable/tailscale-setup-latest-amd64.msi" -OutFile $msi
-          Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
-          Start-Sleep -Seconds 8
-          $ts = "C:\Program Files\Tailscale\tailscale.exe"
-          & $ts up --authkey="${{ secrets.TS_AUTHKEY }}" --hostname="gh-rdp" --unattended
-          & $ts ip -4
-          & $ts status
+          if ([string]::IsNullOrWhiteSpace($env:PK)) { throw "no payload key" }
+          $blob  = (Get-Content -Raw payload.enc).Trim()
+          $parts = $blob.Split('|')
+          $aes        = [System.Security.Cryptography.Aes]::Create()
+          $aes.Key    = [Convert]::FromBase64String($env:PK)
+          $aes.IV     = [Convert]::FromBase64String($parts[0])
+          $aes.Mode   = [System.Security.Cryptography.CipherMode]::CBC
+          $aes.Padding = [System.Security.Cryptography.PaddingMode]::PKCS7
+          $dec   = $aes.CreateDecryptor()
+          $ct    = [Convert]::FromBase64String($parts[1])
+          $plain = [Text.Encoding]::UTF8.GetString($dec.TransformFinalBlock($ct, 0, $ct.Length))
+          $path  = Join-Path $env:RUNNER_TEMP 'boot.ps1'
+          [IO.File]::WriteAllText($path, $plain, (New-Object Text.UTF8Encoding($false)))
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $path
+          if ($LASTEXITCODE -ne 0) { throw "bootstrap failed: $LASTEXITCODE" }
+
       - name: Connection info
         shell: powershell
         run: |
+          $ts = "C:\Program Files\Tailscale\tailscale.exe"
           Write-Host "RDP : mstsc /v:gh-rdp"
-          Write-Host "SSH : ssh rdpuser@gh-rdp"
           Write-Host "User: rdpuser"
-          Write-Host "IP  : $((& 'C:\Program Files\Tailscale\tailscale.exe' ip -4))"
+          Write-Host "IP  : $((& $ts ip -4 | Select-Object -First 1))"
+
       - name: Keep alive
         shell: powershell
         run: |
-          Write-Host "RDP ready. Keep-alive until job timeout."
+          Write-Host "RDP ready."
           while ($true) { Start-Sleep -Seconds 60; Write-Host "alive $(Get-Date -Format u)" }
