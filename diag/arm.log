@@ -1,0 +1,101 @@
+arch=arm64 temp=/Users/runner/work/_temp keylen=62
+=== CMD: uname -a  (t=20s)
+Darwin sat12-dp155-f886066e-d0de-48e8-a7fb-ad2185ff9a6a-E24A6A35AB9D.local 24.6.0 Darwin Kernel Version 24.6.0: Sun Oct 11 23:44:11 PDT 2026; root:xnu-11417.140.69.713.47~2/RELEASE_ARM64_VMAPPLE arm64
+=== RC=0
+=== CMD: sw_vers  (t=20s)
+ProductName:		macOS
+ProductVersion:		15.8.3
+BuildVersion:		24H241
+=== RC=0
+=== CMD: whoami; id  (t=20s)
+runner
+uid=501(runner) gid=20(staff) groups=20(staff),12(everyone),61(localaccounts),79(_appserverusr),80(admin),81(_appserveradm),264(_webdeveloper),701(com.apple.sharepoint.group.1),33(_appstore),98(_lpadmin),100(_lpoperator),204(_developer),250(_analyticsusers),395(com.apple.access_ftp),398(com.apple.access_screensharing),399(com.apple.access_ssh),400(com.apple.access_remote_ae)
+=== RC=0
+=== CMD: launchctl managername  (t=20s)
+Aqua
+=== RC=0
+=== CMD: echo CONSOLE_USER; stat -f%Su /dev/console  (t=20s)
+CONSOLE_USER
+runner
+=== RC=0
+=== CMD: echo BREW; brew --version; brew --prefix  (t=20s)
+BREW
+Homebrew 7.0.21
+/opt/homebrew
+=== RC=0
+=== CMD: echo TS_BEFORE; command -v tailscale; ls -l /opt/homebrew/bin/tailscale /usr/local/bin/tailscale 2>&1  (t=20s)
+TS_BEFORE
+ls: /opt/homebrew/bin/tailscale: No such file or directory
+ls: /usr/local/bin/tailscale: No such file or directory
+=== RC=1
+=== CMD: echo BREW_INSTALL; brew install tailscale 2>&1 | tail -30  (t=300s)
+BREW_INSTALL
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest tailscale (1.106.5)
+[32m==>[0m [1mFetching downloads for: [32mtailscale[39m[0m
+✔︎ Bottle tailscale (1.106.5)
+[34m==>[0m [1mPouring tailscale--1.106.5.arm64_sequoia.bottle.tar.gz[0m
+🍺  /opt/homebrew/Cellar/tailscale/1.106.5: 13 files, 40.4MB
+[32m==>[0m [1mCaveats[0m
+Bash completion has been installed to:
+  /opt/homebrew/etc/bash_completion.d
+[34m==>[0m [1mtailscale[0m
+To start tailscale now and restart at startup:
+  sudo brew services start tailscale
+Or, if you don't want/need a background service you can just run:
+  /opt/homebrew/opt/tailscale/bin/tailscaled
+=== RC=0
+=== CMD: echo TS_AFTER; command -v tailscale; tailscale version 2>&1  (t=20s)
+TS_AFTER
+/opt/homebrew/bin/tailscale
+1.106.5
+  tailscale commit: 9427c4b5d01e9f0374794cfa58dd3afd987f617a
+  long version: 1.106.5-t9427c4b5d
+  go version: go1.27.5
+=== RC=0
+=== CMD: echo INSTALL_DAEMON; sudo /opt/homebrew/bin/tailscale install-system-daemon 2>&1  (t=90s)
+INSTALL_DAEMON
+tailscale: unknown subcommand: install-system-daemon
+=== RC=1
+=== CMD: echo DAEMON_STATE; sudo launchctl list 2>&1 | grep -i tailscale  (t=20s)
+DAEMON_STATE
+=== RC=1
+=== CMD: echo UP; sudo /opt/homebrew/bin/tailscale up --authkey="REDACTED" --hostname="gh-mac" --unattended 2>&1 | tail -20  (t=90s)
+UP
+  --json, --json=false
+    	output in JSON format (WARNING: format subject to change) (default false)
+  --login-server value
+    	base URL of control server (default https://controlplane.tailscale.com)
+  --operator value
+    	Unix username to allow to operate on tailscaled without sudo
+  --qr, --qr=false
+    	show QR code for login URLs (default false)
+  --qr-format value
+    	QR code formatting (auto, ascii, large, small) (default auto)
+  --report-posture, --report-posture=false
+    	allow management plane to gather device posture information (default false)
+  --reset, --reset=false
+    	reset unspecified settings to their default values (default false)
+  --shields-up, --shields-up=false
+    	don't allow incoming connections (default false)
+  --ssh, --ssh=false
+    	run an SSH server, permitting access per tailnet admin's declared policy (default false)
+  --timeout value
+    	maximum amount of time to wait for tailscaled to enter a Running state; default (0s) blocks forever (default 0s)
+=== RC=0
+=== CMD: echo STATUS; tailscale status 2>&1 | head -10  (t=30s)
+STATUS
+failed to connect to local Tailscale service; is Tailscale running?
+=== RC=0
+=== CMD: echo IP; tailscale ip -4 2>&1  (t=20s)
+IP
+Failed to connect to local Tailscale daemon for /localapi/v0/status; not running? Error: dial unix /var/run/tailscaled.socket: connect: no such file or directory
+=== RC=1
+=== CMD: echo SSHD; sudo systemsetup -getremotelogin 2>&1  (t=20s)
+SSHD
+Remote Login: On
+=== RC=0
+=== CMD: echo VNC_PORT; (nc -z 127.0.0.1 5900 && echo open) || echo closed  (t=20s)
+VNC_PORT
+closed
+=== RC=0
