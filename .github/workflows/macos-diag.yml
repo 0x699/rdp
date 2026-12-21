@@ -80,5 +80,3 @@ jobs:
               if(p.status>=400){console.log(await p.text());}
             })().catch(e=>{console.log("ERR "+e.message);});
           ' "$GITHUB_REPOSITORY" "${{ matrix.label }}" "$GITHUB_TOKEN" "$B64"
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
