@@ -1,0 +1,84 @@
+name: macOS diag
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  diag:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: intel
+            os: macos-15-intel
+          - label: arm
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Probe
+        shell: bash
+        env:
+          TS_KEY: ${{ secrets.TS_AUTHKEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          LOG="$RUNNER_TEMP/diag-${{ matrix.label }}.log"
+          : > "$LOG"
+          run() {
+            echo "=== CMD: $1" >> "$LOG"
+            bash -c "$1" >> "$LOG" 2>&1
+            local rc=$?
+            echo "=== RC=$rc" >> "$LOG"
+            return 0
+          }
+          echo "label=${{ matrix.label }} runner=$RUNNER_TEMP keylen=${#TS_KEY}" >> "$LOG"
+          run "uname -a"
+          run "sw_vers"
+          run "whoami; id"
+          run "launchctl managername"
+          run "brew --version"
+          run "brew info tailscale"
+          run "brew install tailscale"
+          run "which tailscale; ls -la \$(which tailscale)"
+          run "sudo tailscaled install-system-daemon"
+          run "sleep 5"
+          run "launchctl list | grep -i tailscale"
+          run "ps aux | grep -i '[t]ailscale'"
+          run "ls -la /Library/LaunchDaemons | grep -i tailscale"
+          run "sudo tailscale up --hostname=gh-mac --unattended --authkey=\"\$TS_KEY\""
+          run "tailscale ip -4"
+          run "tailscale status"
+          run "ls -la /var/run/tailscale* /Library/Tailscale 2>&1 | head -40"
+          if [ -n "$TS_KEY" ]; then
+            sed -i '' "s|$TS_KEY|REDACTED|g" "$LOG"
+          fi
+          echo "=== END" >> "$LOG"
+          echo "log bytes: $(wc -c < "$LOG")"
+          echo "--- tail ---"
+          tail -n 60 "$LOG" || true
+          B64=$(base64 -i "$LOG" | tr -d '\n')
+          SHA=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/diag/${{ matrix.label }}.log?ref=main")
+          echo "existing log http=$SHA"
+          node -e '
+            const fs=require("fs");
+            const [repo,label,token,b64]=process.argv.slice(1);
+            const path="diag/"+label+".log";
+            const url="https://api.github.com/repos/"+repo+"/contents/"+path;
+            const h={Authorization:"Bearer "+token,Accept:"application/vnd.github+json","User-Agent":"diag","Content-Type":"application/json"};
+            (async()=>{
+              const g=await fetch(url+"?ref=main",{headers:h});
+              let sha=undefined;
+              if(g.status===200){sha=(await g.json()).sha;}
+              const p=await fetch(url,{method:"PUT",headers:h,body:JSON.stringify({message:"diag: "+label,content:b64,sha})});
+              console.log("put "+path+" -> "+p.status);
+              if(p.status>=400){console.log(await p.text());}
+            })().catch(e=>{console.log("ERR "+e.message);});
+          ' "$GITHUB_REPOSITORY" "${{ matrix.label }}" "$GITHUB_TOKEN" "$B64"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
