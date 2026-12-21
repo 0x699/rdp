@@ -7,7 +7,7 @@ on:
 
 jobs:
   mac:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 355
     steps:
       - name: Enable Screen Sharing and set VNC password
@@ -21,39 +21,62 @@ jobs:
           sudo launchctl kickstart -k system/com.apple.screensharing || true
           sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate off || true
           caffeinate -dimsu >/dev/null 2>&1 &
-          echo "screensharing state: $(sudo launchctl print system/com.apple.screensharing 2>/dev/null | grep -c state || true)"
+          sleep 3
+          echo "--- screensharing state ---"
+          sudo launchctl print system/com.apple.screensharing 2>/dev/null | grep -E "state|path" || true
+          echo "--- port 5900 ---"
+          sudo lsof -iTCP:5900 -sTCP:LISTEN || true
+          if nc -z 127.0.0.1 5900; then echo "5900 open"; else echo "5900 closed"; fi
 
       - name: Specs
         shell: bash
         run: |
-          echo "macOS: $(sw_vers -productName) $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
-          echo "CPU: $(sysctl -n machdep.cpu.brand_string)"
-          echo "Cores: $(sysctl -n hw.ncpu)"
-          echo "RAM_GB: $(( $(sysctl -n hw.memsize) / 1024 / 1024 / 1024 ))"
-          echo "Arch: $(uname -m)"
+          sw_vers
+          uname -m
+          sysctl -n hw.ncpu hw.memsize
+          whoami
+          id
 
-      - name: Install and connect Tailscale
+      - name: Tailscale up
         shell: bash
         run: |
           brew install tailscale
-          sudo tailscaled install-system-daemon
-          sleep 5
-          sudo tailscale up --authkey="${{ secrets.TS_AUTHKEY }}" --hostname="gh-mac" --unattended
-          sudo tailscale ip -4
-          sudo tailscale status
+          sudo brew services start tailscale || true
+          ok=0
+          for i in $(seq 1 30); do
+            if sudo tailscale status >/dev/null 2>&1; then ok=1; break; fi
+            sleep 1
+          done
+          if [ "$ok" != "1" ]; then
+            echo "brew service did not answer, starting tailscaled directly"
+            sudo pkill -f tailscaled || true
+            sudo nohup /opt/homebrew/opt/tailscale/bin/tailscaled >/tmp/tailscaled.log 2>&1 &
+            for i in $(seq 1 30); do
+              if sudo tailscale status >/dev/null 2>&1; then ok=1; break; fi
+              sleep 1
+            done
+          fi
+          echo "tailscaled ready=$ok"
+          sudo tailscale up --authkey="${{ secrets.TS_AUTHKEY }}" --hostname="gh-mac" --operator=runner --timeout=60s || true
+          sleep 3
+          tailscale status || sudo tailscale status || true
+          tailscale ip -4 || sudo tailscale ip -4 || true
+          if (tailscale status 2>/dev/null || sudo tailscale status 2>/dev/null) | grep -qi "gh-mac"; then echo "NODE gh-mac registered"; else echo "NODE gh-mac NOT REGISTERED"; fi
 
       - name: Connection info
         shell: bash
         run: |
+          IP="$(tailscale ip -4 2>/dev/null | head -n1)"
+          if [ -z "$IP" ]; then IP="$(sudo tailscale ip -4 2>/dev/null | head -n1)"; fi
           echo "Node: gh-mac"
-          echo "VNC: $(sudo tailscale ip -4 | head -n1):5900"
-          echo "Password: NyxMac26"
-          echo "Client: RealVNC Viewer or TigerVNC -> <ip>:5900"
+          echo "VNC: ${IP}:5900"
+          echo "Password: not printed; it lives in the rdp-make skill template"
+          echo "Windows: winget install RealVNC.VNCViewer, then connect to gh-mac:5900"
 
       - name: Keep alive
         shell: bash
         run: |
-          while true; do
+          for i in $(seq 1 340); do
             sleep 60
-            echo "alive $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "alive $i/340"
           done
